@@ -1,0 +1,12 @@
+.DS_Store
+build/
+*.userdb/
+sync/
+installation.yaml
+user.yaml
+*.bak*
+*.bak-*
+*.v1
+*.v1.2
+*.tmp
+*.log

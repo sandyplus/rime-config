@@ -1,0 +1,11 @@
+# 覆写 oh-my-rime 的 default.yaml
+# 只调整方案列表顺序：五笔98 排第一，其余保持薄荷默认
+patch:
+  schema_list:
+    - schema: wubi98_mint        # 五笔98-五笔小筑（默认）
+    - schema: rime_mint          # 薄荷拼音-全拼
+    - schema: double_pinyin_flypy # 小鹤双拼
+    - schema: rime_mint_flypy    # 薄荷拼音-小鹤混输
+    - schema: terra_pinyin       # 地球拼音
+    - schema: wubi86_jidian      # 五笔86-极点
+    - schema: t9                 # 仓九宫格
