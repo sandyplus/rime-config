@@ -100,10 +100,13 @@ sleep 2
 
 # ---- 7. 自检 ----
 echo "==> 自检"
-grep -q "max_code_length: 4" "$RIME/build/wubi98_mint.schema.yaml" && echo "  ✓ 四码自动上屏"
-grep -q "enable_user_dict: false" "$RIME/build/wubi98_mint.schema.yaml" && echo "  ✓ 用户词典已关（顺序固定）"
-! grep -q "period, send: Page_Down" "$RIME/build/wubi98_mint.schema.yaml" && echo "  ✓ 句号不再翻页"
-grep -qE "^在\td\t2000" "$RIME/dicts/wubi98_words.dict.yaml" && echo "  ✓ 一级简码权重就位"
+SCH="$RIME/build/wubi98_mint.schema.yaml"
+if grep -q "max_code_length: 4" "$SCH"; then echo "  ✓ 四码自动上屏"; fi
+if grep -q "enable_user_dict: false" "$SCH"; then echo "  ✓ 用户词典已关（顺序固定）"; fi
+if ! grep -q "period, send: Page_Down" "$SCH"; then echo "  ✓ 句号不再翻页"; fi
+if awk -F'\t' '$1=="在" && $2=="d" && $3=="2000"{f=1} END{exit !f}' "$RIME/dicts/wubi98_words.dict.yaml"; then
+  echo "  ✓ 一级简码权重就位"
+fi
 
 cat <<'TIP'
 
