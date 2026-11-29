@@ -17,3 +17,13 @@ patch:
   key_binder/bindings/+:
     - { when: has_menu, accept: semicolon, send: 2 }
     - { when: has_menu, accept: apostrophe, send: 3 }
+
+  # ---- 彻底去掉 emoji 候选（2026-11-29）----
+  # 薄荷默认挂 simplifier@emoji_suggestion，会把 🙅‍♂️ 💦 H₂O 之类塞进候选，
+  # 既占位置又让 ;/' 选到表情。这里直接把该 filter 从引擎里摘掉（不是只关开关）。
+  "switches/@1/reset": 0
+  engine/filters:
+    - "lua_filter@*autocap_filter"
+    - "simplifier@transcription_cc"
+    - "lua_filter@*reduce_english_filter"
+    - uniquifier
