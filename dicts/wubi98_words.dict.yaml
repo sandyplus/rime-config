@@ -7,7 +7,7 @@ columns:
   - code
   - weight
 ...
-工	a	2000
+工	a	6000
 式	aa	0
 工	aaa	0
 工	aaaa	0
@@ -3289,7 +3289,7 @@ columns:
 蓄谋	ayyf	1000
 荒谬	ayyn	1000
 荒诞	ayyt	1000
-了	b	2000
+了	b	6000
 子	b	0
 陈	ba	0
 卫戍区	baar	1000
@@ -4813,7 +4813,7 @@ columns:
 聚讼纷纭	byxx	1000
 﨤	byyp	0
 阴谋诡计	byyy	1000
-以	c	2000
+以	c	6000
 又	c	1000
 戏	ca	0
 能工巧匠	caaa	1000
@@ -6278,7 +6278,7 @@ columns:
 通讯录	cyvi	1000
 牨	cywn	0
 能说会道	cywu	1000
-在	d	2000
+在	d	6000
 大	d	1000
 左	da	0
 礷	daal	0
@@ -9847,7 +9847,7 @@ columns:
 砇	dyy	0
 太高	dyym	1000
 太玄	dyyx	1000
-有	e	2000
+有	e	6000
 月	e	1000
 肛	ea	0
 毛茸茸	eaab	1000
@@ -11624,7 +11624,7 @@ columns:
 胘	eyxy	0
 助记词	eyyn	1000
 胁肩谄笑	eyyt	1000
-地	f	2000
+地	f	6000
 土	f	0
 域	fa	0
 截获	faaq	1000
@@ -15110,7 +15110,7 @@ columns:
 坟	fyy	0
 南京市	fyym	1000
 教育方针	fyyq	1000
-一	g	2000
+一	g	6000
 王	g	0
 开	ga	0
 形式	gaaa	1000
@@ -18513,7 +18513,7 @@ columns:
 逼良为娼	gyyv	1000
 死亡率	gyyx	1000
 天方夜谭	gyyy	1000
-上	h	2000
+上	h	6000
 目	h	0
 瞒	ha	0
 瞸	haas	0
@@ -19885,7 +19885,7 @@ columns:
 眩	hyxy	0
 盿	hyy	0
 虔诚	hyyd	1000
-不	i	2000
+不	i	6000
 水	i	0
 江	ia	0
 江苏	iaae	1000
@@ -23767,7 +23767,7 @@ columns:
 流放	iyyt	1000
 游说	iyyu	1000
 流言	iyyy	1000
-是	j	2000
+是	j	6000
 日	j	0
 晓	ja	0
 暱	jaak	0
@@ -25936,7 +25936,7 @@ columns:
 晾衣	jyye	1000
 影评	jyyg	1000
 影帝	jyyu	1000
-中	k	2000
+中	k	6000
 口	k	0
 呀	ka	0
 咬牙切齿	kaah	1000
@@ -28475,7 +28475,7 @@ columns:
 呅	kyy	0
 唱高调	kyym	1000
 只许州官放火，不许百姓点灯	kyyo	1000
-国	l	2000
+国	l	6000
 田	l	0
 轼	la	0
 轼	laa	0
@@ -30237,7 +30237,7 @@ columns:
 圞	lyxs	0
 圝	lyxx	0
 置诸高阁	lyyu	1000
-同	m	2000
+同	m	6000
 山	m	1000
 曲	ma	0
 典藏	maaa	1000
@@ -31976,7 +31976,7 @@ columns:
 貥	mywn	0
 丹红	myxa	1000
 同义词	myyn	1000
-民	n	2000
+民	n	6000
 已	n	1000
 异	na	0
 民工	naaa	1000
@@ -34548,7 +34548,7 @@ columns:
 惊诧	nyyp	1000
 昼夜	nyyw	1000
 心率	nyyx	1000
-为	o	2000
+为	o	6000
 火	o	0
 席	oa	0
 遮藏	oaaa	1000
@@ -36525,7 +36525,7 @@ columns:
 广州	oyyt	1000
 粮商	oyyu	1000
 灬	oyyy	0
-这	p	2000
+这	p	6000
 之	p	0
 赛	pa	0
 寒苦	paad	1000
@@ -39040,7 +39040,7 @@ columns:
 祊	pyyt	0
 社论	pyyw	1000
 礻	pyyy	0
-我	q	2000
+我	q	6000
 金	q	0
 氏	qa	0
 鑶	qaah	0
@@ -42903,7 +42903,7 @@ columns:
 孵育	qyyc	1000
 留恋	qyyo	1000
 留言	qyyy	1000
-的	r	2000
+的	r	6000
 白	r	0
 找	ra	0
 拭	raa	0
@@ -47020,7 +47020,7 @@ columns:
 撤离	ryyr	1000
 撤诉	ryyr	1000
 抗议	ryyy	1000
-要	s	2000
+要	s	6000
 木	s	0
 模	sa	0
 械	saa	0
@@ -50223,7 +50223,7 @@ columns:
 杭州	syyt	1000
 述说	syyu	1000
 敷设	syyw	1000
-和	t	2000
+和	t	6000
 禾	t	0
 长	ta	0
 长工	taaa	1000
@@ -55058,7 +55058,7 @@ columns:
 入主	tyyg	1000
 入户	tyyn	1000
 德高望重	tyyt	1000
-产	u	2000
+产	u	6000
 立	u	0
 并	ua	0
 闭幕式	uaaa	1000
@@ -58719,7 +58719,7 @@ columns:
 辨认	uyyw	1000
 六畜	uyyx	1000
 将计就计	uyyy	1000
-发	v	2000
+发	v	6000
 女	v	0
 既	va	0
 嫟	vaak	0
@@ -60466,7 +60466,7 @@ columns:
 忍让	vyyh	1000
 姑妄言之	vyyp	1000
 好说话	vyyt	1000
-人	w	2000
+人	w	6000
 代	wa	0
 代工	waaa	1000
 代劳	waap	1000
@@ -64806,7 +64806,7 @@ columns:
 食言	wyyy	1000
 雠	wyyy	0
 讎	wyyy	0
-经	x	2000
+经	x	6000
 幺	x	0
 红	xa	0
 练功	xaae	1000
@@ -67105,7 +67105,7 @@ columns:
 统计	xyyf	1000
 编订	xyys	1000
 统率	xyyx	1000
-主	y	2000
+主	y	6000
 言	y	0
 试	ya	0
 诫	yaa	0
@@ -70385,7 +70385,7 @@ columns:
 﨎	ywyc	0
 认为	ywye	1000
 设计	ywyf	1000
-谁	ywyg	0
+谁	ywyg	6000
 认证	ywyg	1000
 论证	ywyg	1000
 誰	ywyg	0

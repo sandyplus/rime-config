@@ -10,8 +10,14 @@ patch:
   speller/max_code_length: 4
   speller/auto_select: true
   speller/auto_clear: max_length
-  # ---- 关闭用户词典：顺序由权重固定（2026-11-27）----
-  translator/enable_user_dict: false
+  # ---- 开边用边学（2026-11-29）：常用词自动上浮 ----
+  # 保护码不参与学习排序：一级/二级简码、已手布置顶的码
+  # 注意：patterns 只让排序不生效，学习记录仍会写进用户词典，别指望"关掉就干净"
+  translator/enable_user_dict: true
+  translator/disable_user_dict_for_patterns:
+    - "^z.*$"
+    - "^[a-z]{1,2}$"
+    - "^(yygy|yngk|qghn|wgkr|rvyo|kwfk)$"
 
   # ---- 分号选第 2 候选、单引号选第 3 候选 ----
   key_binder/bindings/+:
