@@ -84,8 +84,19 @@ rsync -a \
   "$REPO/squirrel.yaml" \
   "$RIME/"
 rsync -a "$REPO/dicts/wubi98_words.dict.yaml" "$RIME/dicts/"
-install -m 755 "$REPO/wubi" "$HOME/.local/bin/wubi" 2>/dev/null || {
-  mkdir -p "$HOME/.local/bin"; install -m 755 "$REPO/wubi" "$HOME/.local/bin/wubi"; }
+mkdir -p "$HOME/.local/bin"
+install -m 755 "$REPO/wubi" "$HOME/.local/bin/wubi"
+
+# 无界面候选查询器（可选：编译失败时 wubi rank 会退回读词库推算，不影响调序）
+if [[ -f "$REPO/tools/rimeq.c" ]] && command -v clang >/dev/null 2>&1; then
+  FW="/Library/Input Methods/Squirrel.app/Contents/Frameworks"
+  if clang -I"$REPO/tools" "$REPO/tools/rimeq.c" -o "$HOME/.local/bin/rimeq" \
+       -L"$FW" -lrime.1 -Wl,-rpath,"$FW" 2>/dev/null; then
+    echo "==> 已编译无界面查询器 rimeq"
+  else
+    echo "==> rimeq 编译失败（librime 版本不匹配？），wubi rank 将退回词库推算"
+  fi
+fi
 
 # ---- 5. 构建（必须在 ~/Library/Rime 作为工作目录）----
 echo "==> 重建词库（约 40–90 秒）"
@@ -102,14 +113,21 @@ sleep 2
 echo "==> 自检"
 SCH="$RIME/build/wubi98_mint.schema.yaml"
 if grep -q "max_code_length: 4" "$SCH"; then echo "  ✓ 四码自动上屏"; fi
-if grep -q "enable_user_dict: false" "$SCH"; then echo "  ✓ 用户词典已关（顺序固定）"; fi
+if grep -q "enable_user_dict: true" "$SCH"; then echo "  ✓ 边用边学已开"; fi
+if grep -q 'a-z\]{1,2}' "$SCH"; then echo "  ✓ 一二级简码不参与学习"; fi
 if ! grep -q "period, send: Page_Down" "$SCH"; then echo "  ✓ 句号不再翻页"; fi
-if awk -F'\t' '$1=="在" && $2=="d" && $3=="2000"{f=1} END{exit !f}' "$RIME/dicts/wubi98_words.dict.yaml"; then
-  echo "  ✓ 一级简码权重就位"
+if awk -F'\t' '$1=="在" && $2=="d" && $3=="6000"{f=1} END{exit !f}' "$RIME/dicts/wubi98_words.dict.yaml"; then
+  echo "  ✓ 一级简码权重 6000 就位"
 fi
 
 cat <<'TIP'
 
 完成。去系统设置 > 键盘 > 输入源 里添加「鼠须管」，切到「五笔98-五笔小筑」。
-测试：d→在  e→有  m→同  n→民  c→以；yypv。→ 方案。
+测试：d→在  e→有  m→同  n→民  c→以；yypv。→ 方案；qghn→钙  yygy→文。
+
+要调某个词的顺序（会把该词置顶并自动验证）：
+  wubi rank <码>          看当前候选
+  wubi top <词> <码>      置顶到第一位
+  wubi rollback --list    查看可用基线
+
 TIP
