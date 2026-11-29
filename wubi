@@ -154,8 +154,8 @@ def cmd_rank(code):
     if not items:
         print("编码 %s 下没有条目。" % code)
         return 1
-    items.sort(key=lambda e: (-e[2], e[0]))
-    print("编码 %s 的候选顺序（权重越高越前）:" % code)
+    items.sort(key=lambda e: -e[2])   # 稳定排序：同权重保持词库原始顺序＝实际候选顺序
+    print("编码 %s 的候选顺序（权重越高越前；同权重按词库原序）:" % code)
     for i, (word, _c, w) in enumerate(items, 1):
         print("  %2d. %-8s %d" % (i, word, w))
     return 0
