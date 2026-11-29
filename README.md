@@ -49,10 +49,11 @@ git commit -am "update" && git push
 | `default.yaml` | 薄荷主配置（**改了两行**：逗号/句号不再翻页） |
 | `default.custom.yaml` | 方案列表顺序，五笔98 排第一 |
 | `wubi98_mint.custom.yaml` | 五笔98 的方案级补丁（标点、四码上屏、选词键、关用户词典） |
-| `wubi98_mint.dict.yaml` | 词库入口（只 import `wubi98_words` + 颜文字） |
+| `wubi98_mint.dict.yaml` | 词库入口（只 import `wubi98_words`；颜文字已移除） |
 | `dicts/wubi98_words.dict.yaml` | 个人词库 23.3 万条（单字权重 0 / 词组 1000 / 一级简码 2000） |
 | `squirrel.yaml` | 外观（横向候选栏 + ink/mojave_dark），**仅 macOS** |
-| `wubi` | 查码加词脚本，装到 `~/.local/bin/wubi` |
+| `wubi` | 查码/加词/调顺序脚本（`rank`/`top`/`add`/`learn`），装到 `~/.local/bin/wubi` |
+| `tools/` | 无界面候选查询器 `rimeq`（见下） |
 | `docs/配置手册.md` | 完整安装/踩坑手册（含 YAML 全文） |
 
 不含：`build/`（部署产物）、`*.userdb/`（用户词典，已关闭）、`installation.yaml`（机器 ID，每台不同）。
@@ -69,3 +70,21 @@ git commit -am "update" && git push
 
 配置目录是 `%APPDATA%\Rime`，外观文件是 `weasel.yaml`（不是 `squirrel.yaml`）。
 `default.yaml`、两个 `.custom.yaml`、词库可以直接复用；`install.sh` 不适用。
+
+## 无界面验证候选（不抢焦点）
+
+改完词序想确认效果，不需要打开编辑器打字。`tools/verify.sh` 直接问 librime 要结果：
+
+```bash
+bash tools/verify.sh yygy yngk "i;" "yypv."
+# yygy: 文 该班
+# yngk: 词 启事 肇事 记事 扁豆 房事
+# i; -> 上屏[水]
+# yypv. -> 上屏[方案。]
+```
+
+参数原样当按键：空格选1、`;` 选2、`'` 选3。首次运行会用 clang 编译出 `~/.local/bin/rimeq`。
+只读借用 `~/Library/Rime/build`（临时目录软链），不写真实配置、不开窗口、不影响正在打字的人。
+
+前提：macOS + 已安装 Squirrel + Xcode 命令行工具（`clang`）。头文件 `tools/rime_api.h` 对应 librime 1.16.0，
+换 Squirrel 版本后需换成同版本头文件。
