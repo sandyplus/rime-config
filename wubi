@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""wubi —— 五笔98（薄荷 oh-my-rime / wubi98_mint）查码与加词小工具
+"""wubi —— 五笔98（薄荷 oh-my-rime / wubi98_mint）查码与调序小工具
 
 用法:
-  wubi 酮            查某个字/词的所有编码
-  wubi code 地屈孕酮  按五笔规则推算词组编码（仅供核对）
-  wubi add 词 码     往词库追加一条（权重 1000），并自动重建、重启输入法
-  wubi rank 码       看某个编码下当前的候选顺序（按权重从高到低）
-  wubi top 词 码     把该词/字置顶到该编码第一位（自动备份 + 重建 + 重启）
-                     加 --no-build 只改文件不重建，可连续改多个后跑 wubi build
-  wubi learn on|off  开/关「边用边学」（默认 off：顺序固定不漂移）
-  wubi build         只重建 + 重启
+  wubi 酮             查某个字/词的所有编码
+  wubi code 地屈孕酮   按五笔规则推算词组编码（仅供核对）
+  wubi rank 码        看某个编码下当前的候选顺序（以引擎实测为准）
+  wubi top 词 码       把该词/字置顶到该编码第一位
+                      --no-build 只改文件，稍后跑 wubi build
+  wubi add 词 码       往词库追加一条（权重 1000）
+  wubi build          只重建 + 重启 + 校验
+  wubi learn on|off   开/关「边用边学」（默认 off：顺序固定不漂移）
+  wubi list           词库条目统计
+
+stdout 只输出一行结果，过程写 ~/.local/state/wubi.log
+退出码: 0 成功 / 2 已改但未生效 / 3 失败
 """
 import os
 import sys
+import glob
+import time
 import shutil
+import fcntl
 import datetime
 import subprocess
 
@@ -22,7 +29,46 @@ RIME = os.path.expanduser("~/Library/Rime")
 DICT = os.path.join(RIME, "dicts", "wubi98_words.dict.yaml")
 SQUIRREL = "/Library/Input Methods/Squirrel.app/Contents/MacOS/Squirrel"
 APP = "/Library/Input Methods/Squirrel.app"
+APP_NAME = "Squirrel"
+RIMEQ = os.path.expanduser("~/.local/bin/rimeq")
+LOCK = os.path.join(RIME, ".wubi.lock")
+LOG = os.path.expanduser("~/.local/state/wubi.log")
+BACKUP_KEEP = 5
+WEIGHT_MARGIN = 5000
 
+EXIT_OK, EXIT_PENDING, EXIT_FAIL = 0, 2, 3
+
+
+# ---------- 日志 ----------
+
+def log(msg):
+    try:
+        os.makedirs(os.path.dirname(LOG), exist_ok=True)
+        ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        with open(LOG, "a", encoding="utf-8") as f:
+            f.write("[%s] %s\n" % (ts, msg))
+    except OSError:
+        pass
+
+
+# ---------- 并发与文件 ----------
+
+def acquire_lock():
+    os.makedirs(os.path.dirname(LOCK), exist_ok=True)
+    f = open(LOCK, "w")
+    fcntl.flock(f.fileno(), fcntl.LOCK_EX)   # 阻塞：两个 wubi 同时改会互相覆盖
+    return f
+
+
+def atomic_write(path, text):
+    """先写临时文件再 os.replace：中途被杀不会留下半截 23 万行词库。"""
+    tmp = "%s.tmp-%d" % (path, os.getpid())
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
+# ---------- 词库读写 ----------
 
 def read_entries():
     items = []
@@ -77,6 +123,32 @@ def derive(word, items):
     return code, None
 
 
+def set_weight(word, code, new_w):
+    """只改目标那一行，其余原文逐字保留（不重写整个词库，避免丢注释/异常行）。"""
+    with open(DICT, encoding="utf-8") as f:
+        lines = f.read().split("\n")
+    hit = 0
+    for i, ln in enumerate(lines):
+        p = ln.split("\t")
+        if len(p) >= 3 and p[0] == word and p[1] == code:
+            p[2] = str(new_w)
+            lines[i] = "\t".join(p)
+            hit += 1
+    if hit != 1:
+        raise SystemExit("匹配到 %d 行，未改动（预期 1 行）。" % hit)
+    atomic_write(DICT, "\n".join(lines))
+
+
+def append_entry(word, code, weight):
+    with open(DICT, encoding="utf-8") as f:
+        s = f.read()
+    if not s.endswith("\n"):
+        s += "\n"
+    atomic_write(DICT, s + "%s\t%s\t%d\n" % (word, code, weight))
+
+
+# ---------- 备份 ----------
+
 def backup():
     base = DICT + ".bak-" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
     dst = base
@@ -88,19 +160,157 @@ def backup():
     return dst
 
 
-def rebuild():
-    print("→ 重建词库（约 40–90 秒）…", flush=True)
-    subprocess.run([SQUIRREL, "--build"], cwd=RIME,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print("→ 重启输入法…", flush=True)
-    subprocess.run([SQUIRREL, "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(["open", APP])
+def rotate_backups(keep=BACKUP_KEEP, protect=()):
+    """只留最近 keep 份；protect 里的永不删（本次事务的恢复点）。"""
+    baks = sorted(glob.glob(DICT + ".bak-*"), key=os.path.getmtime)
+    keep_set = set(baks[-keep:]) | {p for p in protect if p}
+    removed = 0
+    for b in baks:
+        if b not in keep_set:
+            try:
+                os.remove(b)
+                removed += 1
+            except OSError:
+                pass
+    return removed
 
+
+# ---------- 输入法进程 ----------
+
+def squirrel_pid():
+    r = subprocess.run(["pgrep", "-x", APP_NAME], capture_output=True, text=True)
+    out = r.stdout.split()
+    return int(out[0]) if out else None
+
+
+def wait_pid_gone(pid, timeout=3.0):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        if squirrel_pid() != pid:
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def restart(retries=3, settle=0.3, appear_timeout=3.0):
+    """退出→启动→确认出现了新 PID。
+
+    实测：`--quit` 是同步的（进程立刻消失），紧接着 open 仍会偶发 -600
+    （kLSProcNotFound，LaunchServices 注册尚未刷新）。所以关键不是"等进程退出"，
+    而是"启动前留一点喘息 + 失败重试"，并且一律以「出现新 PID」为成功判据。
+    """
+    old = squirrel_pid()
+    subprocess.run([SQUIRREL, "--quit"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if old is not None:
+        wait_pid_gone(old, 3.0)
+
+    errs = []
+    for attempt in range(1, retries + 1):
+        time.sleep(settle)
+        r = subprocess.run(["open", "-a", APP], capture_output=True, text=True)
+        msg = (r.stderr or r.stdout or "").strip()
+        if msg:
+            errs.append(msg.splitlines()[-1])
+            log("open 第%d次报错: %s" % (attempt, msg.splitlines()[-1]))
+        t0 = time.time()
+        while time.time() - t0 < appear_timeout:
+            p = squirrel_pid()
+            if p is not None and p != old:
+                return True, None
+            time.sleep(0.1)
+        errs.append("第%d次未出现新进程" % attempt)
+    return False, "；".join(errs) or "重启失败"
+
+
+def build_once():
+    r = subprocess.run([SQUIRREL, "--build"], cwd=RIME, capture_output=True, text=True)
+    tail = (r.stderr or r.stdout or "").strip()
+    if tail:
+        log("build: " + tail.splitlines()[-1])
+    return True
+
+
+# ---------- 引擎查询（无界面） ----------
+
+def rimeq_env():
+    udir = os.path.join(os.environ.get("TMPDIR", "/tmp"), "rimeq-user")
+    os.makedirs(udir, exist_ok=True)
+    for src, name in ((os.path.join(RIME, "build"), "build"),
+                      (os.path.join(RIME, "lua"), "lua"),
+                      (os.path.join(RIME, "rime.lua"), "rime.lua")):
+        dst = os.path.join(udir, name)
+        if os.path.exists(src) and not os.path.lexists(dst):
+            os.symlink(src, dst)
+    for f in ("installation.yaml", "user.yaml"):
+        src, dst = os.path.join(RIME, f), os.path.join(udir, f)
+        if os.path.exists(src) and not os.path.exists(dst):
+            shutil.copy2(src, dst)
+    return udir
+
+
+def engine_candidates(code, timeout=40):
+    """返回该码在引擎里的真实候选列表；rimeq 不可用或出错返回 None。"""
+    if not os.path.exists(RIMEQ):
+        return None
+    env = dict(os.environ)
+    env["RIMEQ_USER_DIR"] = rimeq_env()
+    try:
+        r = subprocess.run([RIMEQ, code], capture_output=True, text=True,
+                           env=env, timeout=timeout)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        log("rimeq 调用失败: %s" % e)
+        return None
+    for line in r.stdout.splitlines():
+        if line.startswith(code + ":"):
+            return line[len(code) + 1:].split()
+        if line.startswith(code + " -> 上屏["):
+            return ["上屏:" + line.split("上屏[", 1)[1].rstrip("]")]
+    return None
+
+
+# ---------- 事务 ----------
+
+def apply_change(word, code, new_w, old_w, action="置顶"):
+    """改权重 → 读回校验 → 重建 → 重启 → 引擎校验。
+
+    返回 (exit_code, 一行结果)。规则：
+      - 写盘后读回不一致 → 立即回滚（这是唯一确定"词库坏了"的情况）
+      - 重启失败 → 不回滚：词库没问题，回滚反而丢掉已验证的修改
+    """
+    b = backup()
+    log("%s %s %s: 权重 %d → %d，备份 %s" % (action, word, code, old_w, new_w, b))
+    set_weight(word, code, new_w)
+
+    got = [e for e in read_entries() if e[0] == word and e[1] == code]
+    if not got or got[0][2] != new_w:
+        shutil.copy2(b, DICT)
+        return EXIT_FAIL, "❌ 写入校验失败，已回滚到 %s" % os.path.basename(b)
+
+    build_once()
+    ok_restart, rerr = restart()
+
+    cand = engine_candidates(code)
+    if cand and cand[0] == word:
+        rotate_backups(protect=[b])
+        return EXIT_OK, "✅ %s %s → 第1 | %s" % (word, code, " ".join(cand))
+
+    if not ok_restart:
+        return EXIT_PENDING, "⚠️ %s %s 已写入词库并重建，但输入法未重启成功（%s）；改动已保留，手动打开鼠须管即可。" % (word, code, rerr)
+
+    if cand is None:
+        rotate_backups(protect=[b])
+        return EXIT_OK, "✅ %s %s → 第1（rimeq 不可用，未经引擎复核）" % (word, code)
+
+    pos = cand.index(word) + 1 if word in cand else 0
+    return EXIT_PENDING, "⚠️ %s %s 已写入，但引擎里排第 %d 位 | %s" % (word, code, pos, " ".join(cand))
+
+
+# ---------- 命令 ----------
 
 def cmd_lookup(word):
     hits = lookup(word)
     if not hits:
-        print("词库里没有「%s」。" % word)
+        print("词库里没有「%s」。" % word, flush=True)
         items = read_entries()
         code, err = derive(word, items) if len(word) > 1 else (None, None)
         if code:
@@ -127,116 +337,149 @@ def cmd_derive(word):
     return 0
 
 
-def cmd_add(word, code):
-    if not word or not code:
-        print("用法: wubi add 词 码")
-        return 2
-    items = read_entries()
-    for e in items:
-        if e[0] == word and e[1] == code:
-            print("已存在: %s  %s  权重 %d，未改动。" % (word, code, e[2]))
-            return 0
-    b = backup()
-    print("已备份词库: %s" % b)
-    with open(DICT, "a", encoding="utf-8") as f:
-        f.write("%s\t%s\t1000\n" % (word, code))
-    print("已追加: %s  %s  1000" % (word, code))
-    rebuild()
-    print("完成。切回输入框打 %s 试试。" % code)
-    return 0
-
-
 def cmd_rank(code):
     if not code:
         print("用法: wubi rank 码")
         return 2
+    weights = {e[0]: e[2] for e in read_entries() if e[1] == code}
+    cand = engine_candidates(code)
+    if cand:
+        print("编码 %s 的候选顺序（引擎实测）:" % code)
+        for i, w in enumerate(cand, 1):
+            print("  %2d. %-8s %s" % (i, w, weights.get(w, "-")))
+        return 0
     items = [e for e in read_entries() if e[1] == code]
     if not items:
         print("编码 %s 下没有条目。" % code)
         return 1
     items.sort(key=lambda e: -e[2])   # 稳定排序：同权重保持词库原始顺序＝实际候选顺序
-    print("编码 %s 的候选顺序（权重越高越前；同权重按词库原序）:" % code)
+    print("编码 %s 的候选顺序（词库推算，引擎不可用）:" % code)
     for i, (word, _c, w) in enumerate(items, 1):
         print("  %2d. %-8s %d" % (i, word, w))
     return 0
 
 
-def set_weight(word, code, new_w):
-    """只改目标那一行，其余原文逐字保留（不重写整个词库，避免丢注释/异常行）。"""
-    with open(DICT, encoding="utf-8") as f:
-        lines = f.read().split("\n")
-    hit = 0
-    for i, ln in enumerate(lines):
-        p = ln.split("\t")
-        if len(p) >= 3 and p[0] == word and p[1] == code:
-            p[2] = str(new_w)
-            lines[i] = "\t".join(p)
-            hit += 1
-    if hit != 1:
-        raise SystemExit("匹配到 %d 行，未改动（预期 1 行）。" % hit)
-    with open(DICT, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines))
+def cmd_add(word, code):
+    if not word or not code:
+        print("用法: wubi add 词 码")
+        return 2
+    lock = acquire_lock()
+    try:
+        for e in read_entries():
+            if e[0] == word and e[1] == code:
+                print("✅ %s %s 已在词库（权重 %d），未改动。" % (word, code, e[2]))
+                return 0
+        b = backup()
+        log("add %s %s: 备份 %s" % (word, code, b))
+        append_entry(word, code, 1000)
+        got = [e for e in read_entries() if e[0] == word and e[1] == code]
+        if not got:
+            shutil.copy2(b, DICT)
+            print("❌ 追加校验失败，已回滚")
+            return EXIT_FAIL
+        build_once()
+        ok_restart, rerr = restart()
+        if not ok_restart:
+            print("⚠️ %s %s 已加入词库并重建，但输入法未重启成功（%s）；改动已保留。" % (word, code, rerr))
+            return EXIT_PENDING
+        rotate_backups(protect=[b])
+        print("✅ %s %s 已加入（权重 1000）" % (word, code))
+        return EXIT_OK
+    finally:
+        lock.close()
 
 
 def cmd_top(word, code, no_build=False):
     if not word:
         print("用法: wubi top 词 码 [--no-build]")
         return 2
-    items = read_entries()
-    hits = [e for e in items if e[0] == word and (not code or e[1] == code)]
-    if not hits:
-        print("词库里没有「%s」%s。" % (word, ("（编码 " + code + "）") if code else ""))
-        return 1
-    if len(hits) > 1 and not code:
-        print("「%s」有多个编码，请指定其中一个:" % word)
-        for e in hits:
-            print("  wubi top %s %s" % (word, e[1]))
-        return 2
-    target = hits[0]
-    code = target[1]
-    peers = [e[2] for e in items if e[1] == code]
-    new_w = max(peers) + 5000     # 留足余量：即使误开「边用边学」，调频也顶不动
-    if target[2] >= new_w:
-        print("「%s」在 %s 已经是第一位（权重 %d），未改动。" % (word, code, target[2]))
-        return 0
-    b = backup()
-    print("已备份词库: %s" % b)
-    old = target[2]
-    set_weight(word, code, new_w)
-    print("已置顶: %s  %s  权重 %d → %d" % (word, code, old, new_w))
-    if no_build:
-        print("（--no-build：稍后跑 wubi build 生效）")
-    else:
-        rebuild()
-        print("完成。打 %s 试试。" % code)
-    return 0
+    lock = acquire_lock()
+    try:
+        items = read_entries()
+        hits = [e for e in items if e[0] == word and (not code or e[1] == code)]
+        if not hits:
+            print("❌ 词库里没有「%s」%s" % (word, ("（编码 " + code + "）") if code else ""))
+            return 1
+        if len(hits) > 1 and not code:
+            print("「%s」有多个编码，请指定其中一个:" % word)
+            for e in hits:
+                print("  wubi top %s %s" % (word, e[1]))
+            return 2
+
+        target = hits[0]
+        code = target[1]
+        old_w = target[2]
+        peers_other = [e[2] for e in items if e[1] == code and e[0] != word]
+        is_first = (not peers_other) or old_w > max(peers_other)
+
+        if is_first:                      # 幂等：不备份、不重建、不重启
+            cand = engine_candidates(code)
+            if cand and cand[0] == word:
+                print("✅ %s %s 已是第1 | %s" % (word, code, " ".join(cand)))
+                return 0
+            print("✅ %s %s 词库权重已是最高（%d），未改动" % (word, code, old_w))
+            return 0
+
+        new_w = max(peers_other + [old_w]) + WEIGHT_MARGIN
+        if no_build:
+            b = backup()
+            set_weight(word, code, new_w)
+            rotate_backups(protect=[b])
+            print("✅ %s %s → 第1（仅改文件，待 wubi build 生效）" % (word, code))
+            return 0
+
+        rc, msg = apply_change(word, code, new_w, old_w)
+        print(msg)
+        return rc
+    finally:
+        lock.close()
+
+
+def cmd_build():
+    lock = acquire_lock()
+    try:
+        build_once()
+        ok_restart, rerr = restart()
+        if ok_restart:
+            print("✅ 已重建并重启（PID %s）" % squirrel_pid())
+            return 0
+        print("⚠️ 已重建，但输入法未重启成功（%s）" % rerr)
+        return EXIT_PENDING
+    finally:
+        lock.close()
 
 
 def cmd_learn(mode):
     if mode not in ("on", "off"):
         print("用法: wubi learn on|off")
         return 2
-    p = os.path.join(RIME, "wubi98_mint.custom.yaml")
-    with open(p, encoding="utf-8") as f:
-        s = f.read()
-    want = "true" if mode == "on" else "false"
-    if "translator/enable_user_dict" in s:
-        out = []
-        for line in s.split("\n"):
-            if line.strip().startswith("translator/enable_user_dict:"):
-                line = "  translator/enable_user_dict: " + want
-            out.append(line)
-        s = "\n".join(out)
-    else:
-        s = s.rstrip("\n") + "\n  translator/enable_user_dict: " + want + "\n"
-    shutil.copy2(p, p + ".bak-" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))
-    with open(p, "w", encoding="utf-8") as f:
-        f.write(s)
-    print("边用边学: %s" % mode)
-    if mode == "on":
-        print("注意：选过的词会自动前移，顺序可能漂移；要固定就用 wubi top。")
-    rebuild()
-    return 0
+    lock = acquire_lock()
+    try:
+        p = os.path.join(RIME, "wubi98_mint.custom.yaml")
+        with open(p, encoding="utf-8") as f:
+            s = f.read()
+        want = "true" if mode == "on" else "false"
+        if "translator/enable_user_dict" in s:
+            out = []
+            for line in s.split("\n"):
+                if line.strip().startswith("translator/enable_user_dict:"):
+                    line = "  translator/enable_user_dict: " + want
+                out.append(line)
+            s = "\n".join(out)
+        else:
+            s = s.rstrip("\n") + "\n  translator/enable_user_dict: " + want + "\n"
+        shutil.copy2(p, p + ".bak-" + datetime.datetime.now().strftime("%Y%m%d_%H%M%S"))
+        atomic_write(p, s)
+        build_once()
+        ok_restart, rerr = restart()
+        note = "注意：选过的词会自动前移，顺序可能漂移；要固定就用 wubi top。" if mode == "on" else ""
+        if not ok_restart:
+            print("⚠️ 边用边学已设为 %s，但输入法未重启成功（%s）" % (mode, rerr))
+            return EXIT_PENDING
+        print("✅ 边用边学: %s %s" % (mode, note))
+        return 0
+    finally:
+        lock.close()
 
 
 def main():
@@ -257,8 +500,7 @@ def main():
     if argv[0] == "learn":
         return cmd_learn(argv[1] if len(argv) > 1 else "")
     if argv[0] == "build":
-        rebuild()
-        return 0
+        return cmd_build()
     if argv[0] == "list":
         items = read_entries()
         words = sum(1 for e in items if len(e[0]) >= 2)
